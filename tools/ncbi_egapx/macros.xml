@@ -1,6 +1,6 @@
 <macros>
     <token name="@TOOL_VERSION@">1.0.1</token>
-    <token name="@VERSION_SUFFIX@">2</token>
+    <token name="@VERSION_SUFFIX@">3</token>
     <token name="@PROFILE@">25.0</token>
     <xml name="requirements">
         <requirements>
@@ -20,7 +20,17 @@
     <xml name="version_command">
         <version_command><![CDATA[source /galaxy/env.bash && python3 /galaxy/egapx/ui/egapx.py --version]]></version_command>
     </xml>
+    <!-- Collection element identifiers are free text chosen by the user and Galaxy
+         does not sanitize them, so they must not reach the command line as they are:
+         a single quote in one would end the quoting. safe_identifier keeps word
+         characters, '.' and '-' and turns everything else, and a leading '-', into '_'.
+         prepare_egapx_config.py derives the same staged file names from the result
+         as it did from the raw identifier. -->
     <token name="@PREPARE_FILLFORM_ARGS@"><![CDATA[
+            #import re
+            #def safe_identifier($identifier)
+                #return re.sub('^-', '_', re.sub('[^\\w.-]', '_', str($identifier).strip()))
+            #end def
             #if str($cond_input_style.cond_genome_style.genome_style) == "history"
                 --genome-file '$cond_input_style.cond_genome_style.genome'
                 --genome-ext '$cond_input_style.cond_genome_style.genome.ext'
@@ -37,17 +47,17 @@
             #if str($cond_input_style.cond_short_reads_style.short_reads_style) == "history"
                 #if $cond_input_style.cond_short_reads_style.short_reads
                     #for $read_item in $cond_input_style.cond_short_reads_style.short_reads
-                        --short-read-single '$read_item.element_identifier' '$read_item' '$read_item.ext'
+                        --short-read-single '$safe_identifier($read_item.element_identifier)' '$read_item' '$read_item.ext'
                     #end for
                 #end if
                 #for $repeat_entry in $cond_input_style.cond_short_reads_style.reads_lists
                     #for $coll_item in $repeat_entry.short_reads_single
-                        --short-read-single '$coll_item.element_identifier' '$coll_item' '$coll_item.ext'
+                        --short-read-single '$safe_identifier($coll_item.element_identifier)' '$coll_item' '$coll_item.ext'
                     #end for
                 #end for
                 #for $repeat_entry in $cond_input_style.cond_short_reads_style.reads_paired_lists
                     #for $coll_item in $repeat_entry.short_reads_paired
-                        --short-read-pair '$coll_item.element_identifier' '${coll_item.forward}' '${coll_item.forward.ext}' '${coll_item.reverse}' '${coll_item.reverse.ext}'
+                        --short-read-pair '$safe_identifier($coll_item.element_identifier)' '${coll_item.forward}' '${coll_item.forward.ext}' '${coll_item.reverse}' '${coll_item.reverse.ext}'
                     #end for
                 #end for
             #else if str($cond_input_style.cond_short_reads_style.short_reads_style) == "list"
@@ -58,17 +68,17 @@
             #if str($cond_input_style.cond_long_reads_style.long_reads_style) == "history"
                 #if $cond_input_style.cond_long_reads_style.long_reads
                     #for $read_item in $cond_input_style.cond_long_reads_style.long_reads
-                        --long-read-single '$read_item.element_identifier' '$read_item' '$read_item.ext'
+                        --long-read-single '$safe_identifier($read_item.element_identifier)' '$read_item' '$read_item.ext'
                     #end for
                 #end if
                 #for $repeat_entry in $cond_input_style.cond_long_reads_style.reads_lists
                     #for $coll_item in $repeat_entry.long_reads_single
-                        --long-read-single '$coll_item.element_identifier' '$coll_item' '$coll_item.ext'
+                        --long-read-single '$safe_identifier($coll_item.element_identifier)' '$coll_item' '$coll_item.ext'
                     #end for
                 #end for
                 #for $repeat_entry in $cond_input_style.cond_long_reads_style.reads_paired_lists
                     #for $coll_item in $repeat_entry.long_reads_paired
-                        --long-read-pair '$coll_item.element_identifier' '${coll_item.forward}' '${coll_item.forward.ext}' '${coll_item.reverse}' '${coll_item.reverse.ext}'
+                        --long-read-pair '$safe_identifier($coll_item.element_identifier)' '${coll_item.forward}' '${coll_item.forward.ext}' '${coll_item.reverse}' '${coll_item.reverse.ext}'
                     #end for
                 #end for
             #else if str($cond_input_style.cond_long_reads_style.long_reads_style) == "list"

@@ -83,6 +83,35 @@
                 <has_text text="Additional YAML must parse to a YAML mapping"/>
             </assert_stderr>
         </test>
+        <!-- A collection element identifier with a quote, spaces and parentheses must not
+             break the command line. Like the test above this stops at the Additional YAML,
+             which is read after the reads have been staged. -->
+        <test expect_failure="true">
+            <conditional name="cond_input_style">
+                <param name="input_style" value="fillform"/>
+                <conditional name="cond_genome_style">
+                    <param name="genome_style" value="indexed"/>
+                    <param name="genome" value="tiny_test_genome"/>
+                </conditional>
+                <param name="taxid" value="6954"/>
+                <conditional name="cond_short_reads_style">
+                    <param name="short_reads_style" value="history"/>
+                    <repeat name="reads_lists">
+                        <param name="short_reads_single">
+                            <collection type="list">
+                                <element name="mite's sample (1)" value="tiny_reads.fastq" ftype="fastqsanger"/>
+                            </collection>
+                        </param>
+                    </repeat>
+                </conditional>
+            </conditional>
+            <section name="developer">
+                <param name="extra_yaml" value="- not_a_mapping"/>
+            </section>
+            <assert_stderr>
+                <has_text text="Additional YAML must parse to a YAML mapping"/>
+            </assert_stderr>
+        </test>
     </tests>
     <help><![CDATA[
 NCBI EGAPx prepare input
