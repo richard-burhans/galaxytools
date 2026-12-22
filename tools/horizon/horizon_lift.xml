@@ -1,0 +1,169 @@
+<tool id="horizon_lift" name="Horizon Lift" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>pangenome GFA and UCSC chain coordinate liftover for BED and GFF3</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_lift --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+horizon_lift
+    #if str($coord_source.source_type) == 'gfa'
+        --gfa '$coord_source.gfa'
+        --from '$coord_source.from_sample'
+        --to '$coord_source.to_sample'
+    #else
+        --chain '$coord_source.chain'
+    #end if
+    #if str($intervals.input_type) == 'bed'
+        --bed '$intervals.bed'
+    #else
+        --gff '$intervals.gff'
+    #end if
+    --out '$out_lifted'
+    #if $emit_unmapped
+        --unmapped '$out_unmapped'
+    #end if
+    --min-frac $options.min_frac
+    #if str($options.bridging.bridge_mode) == 'bp'
+        --bridge-bp $options.bridging.bridge_bp
+    #elif str($options.bridging.bridge_mode) == 'chain'
+        --bridge-chain
+    #end if
+    #if str($options.to_chrom).strip()
+        --to-chrom '$options.to_chrom'
+    #end if
+    ]]></command>
+    <inputs>
+        <conditional name="coord_source">
+            <param name="source_type" type="select" label="Coordinate mapping source">
+                <option value="gfa" selected="true">Pangenome graph (GFA v1.0/v1.1)</option>
+                <option value="chain">UCSC alignment chain (.chain)</option>
+            </param>
+            <when value="gfa">
+                <param argument="--gfa" type="data" format="gfa1,gfa1.gz" label="Pangenome graph (GFA)"/>
+                <param name="from_sample" argument="--from" type="text" value="" label="Source sample name">
+                    <expand macro="sample_id_validator"/>
+                </param>
+                <param name="to_sample" argument="--to" type="text" value="" label="Target sample name">
+                    <expand macro="sample_id_validator"/>
+                </param>
+            </when>
+            <when value="chain">
+                <param argument="--chain" type="data" format="chain" label="UCSC chain file"/>
+            </when>
+        </conditional>
+        <conditional name="intervals">
+            <param name="input_type" type="select" label="Input annotation format">
+                <option value="bed" selected="true">BED intervals</option>
+                <option value="gff3">GFF3 annotations</option>
+            </param>
+            <when value="bed">
+                <param argument="--bed" type="data" format="bed" label="Input BED file"/>
+            </when>
+            <when value="gff3">
+                <param argument="--gff" type="data" format="gff3" label="Input GFF3 file"/>
+            </when>
+        </conditional>
+        <param name="emit_unmapped" type="boolean" checked="false" label="Output unmapped intervals as a separate dataset"/>
+        <section name="options" title="Liftover options" expanded="false">
+            <param argument="--min-frac" type="float" min="0.0" max="1.0" value="0.0" label="Minimum mapped fraction of each interval"/>
+            <conditional name="bridging">
+                <param name="bridge_mode" type="select" label="Gap bridging policy">
+                    <option value="none" selected="true">None (exact projected blocks)</option>
+                    <option value="bp">Bridge gaps up to N bp (--bridge-bp)</option>
+                    <option value="chain">Bridge across same chain (--bridge-chain)</option>
+                </param>
+                <when value="none"/>
+                <when value="bp">
+                    <param argument="--bridge-bp" type="integer" min="1" value="100" label="Maximum gap to bridge (bp)"/>
+                </when>
+                <when value="chain"/>
+            </conditional>
+            <param argument="--to-chrom" type="text" optional="true" label="Restrict output to comma-separated target chromosomes">
+                <validator type="regex" message="Chromosome list may only contain letters, digits, underscores, hyphens, dots, and commas.">^[A-Za-z0-9_.,-]*$</validator>
+            </param>
+        </section>
+    </inputs>
+    <outputs>
+        <data name="out_lifted" format="bed" label="${tool.name} on ${on_string}: lifted">
+            <change_format>
+                <when input="intervals.input_type" value="gff3" format="gff3"/>
+            </change_format>
+        </data>
+        <data name="out_unmapped" format="bed" label="${tool.name} on ${on_string}: unmapped">
+            <filter>emit_unmapped</filter>
+            <change_format>
+                <when input="intervals.input_type" value="gff3" format="gff3"/>
+            </change_format>
+        </data>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="1">
+            <conditional name="coord_source">
+                <param name="source_type" value="chain"/>
+                <param name="chain" value="sample.chain" ftype="chain"/>
+            </conditional>
+            <conditional name="intervals">
+                <param name="input_type" value="bed"/>
+                <param name="bed" value="regions_spA.bed" ftype="bed"/>
+            </conditional>
+            <output name="out_lifted" ftype="bed">
+                <assert_contents>
+                    <has_text text="chr1"/>
+                    <has_n_lines min="1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="2">
+            <conditional name="coord_source">
+                <param name="source_type" value="gfa"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+                <param name="from_sample" value="spA"/>
+                <param name="to_sample" value="spB"/>
+            </conditional>
+            <conditional name="intervals">
+                <param name="input_type" value="bed"/>
+                <param name="bed" value="regions_spA.bed" ftype="bed"/>
+            </conditional>
+            <param name="emit_unmapped" value="true"/>
+            <output name="out_lifted" ftype="bed">
+                <assert_contents>
+                    <has_text text="chr1"/>
+                </assert_contents>
+            </output>
+            <output name="out_unmapped" ftype="bed">
+                <assert_contents>
+                    <has_size min="0"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <conditional name="coord_source">
+                <param name="source_type" value="gfa"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+                <param name="from_sample" value="nonexistent_src"/>
+                <param name="to_sample" value="spB"/>
+            </conditional>
+            <conditional name="intervals">
+                <param name="input_type" value="bed"/>
+                <param name="bed" value="regions_spA.bed" ftype="bed"/>
+            </conditional>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_lift` projects BED or GFF3 genomic intervals between haplotypes or assemblies using either a GFA v1.0/v1.1 pangenome graph or a UCSC `.chain` alignment file.
+
+## Inputs
+
+- **Coordinate mapping source**: A pangenome graph (`gfa1`/`gfa1.gz`) with source/target sample labels, or a UCSC `chain` file.
+- **Intervals**: Genomic annotations in `bed` or `gff3` format.
+
+## Outputs
+
+- **Lifted intervals**: Projected BED or GFF3 coordinates.
+- **Unmapped intervals (optional)**: Intervals failing `--min-frac` or absent in the target assembly.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

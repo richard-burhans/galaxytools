@@ -1,0 +1,211 @@
+<tool id="horizon_wga" name="Horizon WGA" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>pairwise whole-genome alignment with MDL scoring</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_wga --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+horizon_wga
+    #if str($mode.align_mode) == 'pairwise'
+        '$mode.target'
+        '$mode.query'
+    #else
+        '$mode.genome'
+        --self-align
+        #if $mode.self_max_occ
+            --self-max-occ $mode.self_max_occ
+        #end if
+        $mode.self_intra_only
+    #end if
+    --max-contigs $advanced.max_contigs
+    --preset '$preset'
+    --threads \${GALAXY_SLOTS:-1}
+    #if 'paf' in str($outputs_select).split(',')
+        --paf '$out_paf'
+    #end if
+    #if 'maf' in str($outputs_select).split(',')
+        --maf '$out_maf'
+    #end if
+    #if 'gfa' in str($outputs_select).split(',')
+        --gfa '$out_gfa'
+    #end if
+    #if 'chain' in str($outputs_select).split(',')
+        --chain '$out_chain'
+    #end if
+    #if 'net' in str($outputs_select).split(',')
+        --net '$out_net'
+    #end if
+    $masking.respect_softmask
+    $masking.tantan
+    $advanced.one_to_one
+    $advanced.resolve_dups
+    $advanced.rbest
+    $advanced.train_hmm
+    $advanced.online_kappa
+    $advanced.coding_seeds
+    $advanced.amplicon_rescue
+    #if $advanced.min_shared_seeds
+        --min-shared-seeds $advanced.min_shared_seeds
+    #end if
+    #if $advanced.hsp_threshold
+        --hsp-threshold $advanced.hsp_threshold
+    #end if
+    ]]></command>
+    <inputs>
+        <conditional name="mode">
+            <param name="align_mode" type="select" label="Alignment mode">
+                <option value="pairwise" selected="true">Pairwise whole-genome alignment (target vs query)</option>
+                <option value="self">Self-alignment (intraspecific / paralog discovery)</option>
+            </param>
+            <when value="pairwise">
+                <param name="target" type="data" format="fasta,fasta.gz" label="Target genome (FASTA)"/>
+                <param name="query" type="data" format="fasta,fasta.gz" label="Query genome (FASTA)"/>
+            </when>
+            <when value="self">
+                <param name="genome" type="data" format="fasta,fasta.gz" label="Genome (FASTA)"/>
+                <param argument="--self-max-occ" type="integer" min="1" optional="true" label="Maximum seed occurrence in self-alignment"/>
+                <param argument="--self-intra-only" type="boolean" truevalue="--self-intra-only" falsevalue="" checked="false" label="Restrict self-alignment to intra-contig pairs"/>
+            </when>
+        </conditional>
+        <param argument="--preset" type="select" label="Alignment preset">
+            <option value="default" selected="true">Default</option>
+            <option value="conspecific">Conspecific (intraspecific haplotypes)</option>
+            <option value="primates">Primates</option>
+            <option value="microbial">Microbial</option>
+            <option value="deep-vertebrate">Deep vertebrate (human-mouse / distant clades)</option>
+            <option value="vertebrates">Vertebrates</option>
+            <option value="amplicon">Amplicon / multi-copy repeats</option>
+        </param>
+        <param name="outputs_select" type="select" multiple="true" label="Output formats">
+            <option value="paf" selected="true">PAF alignment</option>
+            <option value="maf">MAF alignment</option>
+            <option value="gfa">GFA v1.1 graph</option>
+            <option value="chain">UCSC chain</option>
+            <option value="net">UCSC net</option>
+            <validator type="no_options" message="Select at least one output format."/>
+        </param>
+        <section name="masking" title="Repeat masking" expanded="false">
+            <expand macro="respect_softmask_param"/>
+            <param argument="--tantan" type="boolean" truevalue="--tantan" falsevalue="" checked="false" label="Softmask tandem repeats with tantan HMM"/>
+        </section>
+        <section name="advanced" title="Advanced alignment options" expanded="false">
+            <param argument="--max-contigs" type="integer" min="0" value="0" label="Maximum contigs per genome" help="0 aligns all contigs."/>
+            <param argument="--one-to-one" type="boolean" truevalue="--one-to-one" falsevalue="" checked="false" label="Enforce 1-to-1 orthologous chaining"/>
+            <param argument="--resolve-dups" type="boolean" truevalue="--resolve-dups" falsevalue="" checked="false" label="Resolve duplicated alignments"/>
+            <param argument="--rbest" type="boolean" truevalue="--rbest" falsevalue="" checked="false" label="Reciprocal-best contig pairing"/>
+            <param argument="--train-hmm" type="boolean" truevalue="--train-hmm" falsevalue="" checked="false" label="Train pair-HMM substitution and gap parameters"/>
+            <param argument="--online-kappa" type="boolean" truevalue="--online-kappa" falsevalue="" checked="false" label="Online Bayesian transition/transversion kappa estimation"/>
+            <param argument="--coding-seeds" type="boolean" truevalue="--coding-seeds" falsevalue="" checked="false" label="Enable coding-frame spaced seeds"/>
+            <param argument="--amplicon-rescue" type="boolean" truevalue="--amplicon-rescue" falsevalue="" checked="false" label="Enable period/rank-bounded multi-copy amplicon rescue"/>
+            <param argument="--min-shared-seeds" type="integer" min="1" optional="true" label="Minimum shared seeds per contig pair"/>
+            <param argument="--hsp-threshold" type="integer" min="1" optional="true" label="Minimum HSP score threshold"/>
+        </section>
+    </inputs>
+    <outputs>
+        <data name="out_paf" format="paf" label="${tool.name} on ${on_string}: PAF">
+            <filter>'paf' in outputs_select</filter>
+        </data>
+        <data name="out_maf" format="maf" label="${tool.name} on ${on_string}: MAF">
+            <filter>'maf' in outputs_select</filter>
+        </data>
+        <data name="out_gfa" format="gfa1" label="${tool.name} on ${on_string}: GFA">
+            <filter>'gfa' in outputs_select</filter>
+        </data>
+        <data name="out_chain" format="chain" label="${tool.name} on ${on_string}: chain">
+            <filter>'chain' in outputs_select</filter>
+        </data>
+        <data name="out_net" format="txt" label="${tool.name} on ${on_string}: net">
+            <filter>'net' in outputs_select</filter>
+        </data>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="1">
+            <conditional name="mode">
+                <param name="align_mode" value="pairwise"/>
+                <param name="target" value="spA.fa" ftype="fasta"/>
+                <param name="query" value="spB.fa" ftype="fasta"/>
+            </conditional>
+            <param name="outputs_select" value="paf"/>
+            <output name="out_paf" ftype="paf">
+                <assert_contents>
+                    <has_text text="chr1"/>
+                    <has_n_lines min="1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="4">
+            <conditional name="mode">
+                <param name="align_mode" value="pairwise"/>
+                <param name="target" value="spA.fa.gz" ftype="fasta.gz"/>
+                <param name="query" value="spB.fa" ftype="fasta"/>
+            </conditional>
+            <param name="preset" value="conspecific"/>
+            <param name="outputs_select" value="paf,maf,gfa,chain"/>
+            <section name="masking">
+                <param name="respect_softmask" value="true"/>
+            </section>
+            <output name="out_paf" ftype="paf">
+                <assert_contents>
+                    <has_text text="chr1"/>
+                </assert_contents>
+            </output>
+            <output name="out_maf" ftype="maf">
+                <assert_contents>
+                    <has_text text="##maf version=1"/>
+                </assert_contents>
+            </output>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+            <output name="out_chain" ftype="chain">
+                <assert_contents>
+                    <has_text text="chain "/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="mode">
+                <param name="align_mode" value="self"/>
+                <param name="genome" value="spA.fa" ftype="fasta"/>
+                <param name="self_intra_only" value="true"/>
+            </conditional>
+            <param name="outputs_select" value="paf"/>
+            <output name="out_paf" ftype="paf">
+                <assert_contents>
+                    <has_size min="0"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <conditional name="mode">
+                <param name="align_mode" value="pairwise"/>
+                <param name="target" value="corrupt.fa.gz" ftype="fasta.gz"/>
+                <param name="query" value="spB.fa" ftype="fasta"/>
+            </conditional>
+            <param name="outputs_select" value="paf"/>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_wga` performs information-theoretic pairwise whole-genome alignment (or intraspecific self-alignment) with Minimum Description Length (MDL) scoring and inversion-aware chaining.
+
+## Inputs
+
+- **Target and query genomes**: DNA sequences in `fasta` or `fasta.gz` format (or a single genome in self-alignment mode).
+- **Alignment preset**: Regime-tuned seeding and scoring presets (`default`, `conspecific`, `primates`, `microbial`, `deep-vertebrate`, `vertebrates`, `amplicon`).
+
+## Outputs
+
+Select one or more output formats:
+
+- **PAF**: Pairwise Alignment Format records with exact CIGAR and MDL compression-bit tags.
+- **MAF**: Multiple Alignment Format blocks.
+- **GFA**: GFA v1.1 variation graph.
+- **Chain / Net**: UCSC syntenic chains and nets suitable for coordinate liftover with `horizon_lift`.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

@@ -1,0 +1,153 @@
+<tool id="horizon_filter" name="Horizon Filter" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>reference-free MDL, syntenic-netting, and TOAST-MDL PAF filter</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_filter --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+horizon_filter
+    --paf '$paf'
+    #if $target
+        --target '$target'
+    #end if
+    #if $query
+        --query '$query'
+    #end if
+    --out '$out_paf'
+    --threads \${GALAXY_SLOTS:-1}
+    #if $thresholds.min_bits is not None
+        --min-bits $thresholds.min_bits
+    #end if
+    #if $thresholds.crc_alpha is not None
+        --crc-alpha $thresholds.crc_alpha
+    #end if
+    #if $thresholds.min_nonrepeat_bp is not None
+        --min-nonrepeat-bp $thresholds.min_nonrepeat_bp
+    #end if
+    #if $thresholds.min_len is not None
+        --min-len $thresholds.min_len
+    #end if
+    $netting.net
+    #if $netting.max_occ is not None
+        --max-occ $netting.max_occ
+    #end if
+    --net-score '$netting.net_score'
+    #if str($orthology_mode.orthology) != 'none'
+        --orthology '$orthology_mode.orthology'
+        #if str($orthology_mode.orthology) == 'inparalog'
+            --self-a '$orthology_mode.self_a'
+            --self-b '$orthology_mode.self_b'
+            #if $orthology_mode.inparalog_margin is not None
+                --inparalog-margin $orthology_mode.inparalog_margin
+            #end if
+            $orthology_mode.syntenic_guard
+            $orthology_mode.allow_dispersed_inparalogs
+            $orthology_mode.guard_cross_edges
+            $orthology_mode.igc_risk
+        #end if
+    #end if
+    $keep_all
+    ]]></command>
+    <inputs>
+        <param argument="--paf" type="data" format="paf" label="Input alignments (PAF)"/>
+        <param argument="--target" type="data" format="fasta,fasta.gz" optional="true" label="Target FASTA" help="Enables sequence-level MDL scoring and non-repeat filtering."/>
+        <param argument="--query" type="data" format="fasta,fasta.gz" optional="true" label="Query FASTA" help="Enables sequence-level MDL scoring and non-repeat filtering."/>
+        <section name="thresholds" title="MDL and length thresholds" expanded="false">
+            <param argument="--min-bits" type="float" optional="true" label="Minimum MDL compression bits"/>
+            <param argument="--crc-alpha" type="float" min="0" max="1" optional="true" label="Conformal risk control alpha"/>
+            <param argument="--min-nonrepeat-bp" type="integer" min="0" optional="true" label="Minimum non-repeat bases"/>
+            <param argument="--min-len" type="integer" min="0" optional="true" label="Minimum alignment length (bp)"/>
+        </section>
+        <section name="netting" title="Syntenic netting" expanded="false">
+            <param argument="--net" type="boolean" truevalue="--net" falsevalue="" checked="false" label="Enable syntenic netting"/>
+            <param argument="--max-occ" type="integer" min="1" optional="true" label="Maximum occurrence per interval"/>
+            <param argument="--net-score" type="select" label="Netting score metric">
+                <option value="mdl" selected="true">MDL compression bits</option>
+                <option value="log-length-ani">Log-length x ANI</option>
+            </param>
+        </section>
+        <conditional name="orthology_mode">
+            <param argument="--orthology" type="select" label="Orthology resolution mode">
+                <option value="none" selected="true">None (MDL/netting only)</option>
+                <option value="one-to-one">One-to-one orthology</option>
+                <option value="inparalog">TOAST-MDL inparalog-aware orthology</option>
+            </param>
+            <when value="none"/>
+            <when value="one-to-one"/>
+            <when value="inparalog">
+                <param argument="--self-a" type="data" format="paf" label="Target self-alignment (PAF)"/>
+                <param argument="--self-b" type="data" format="paf" label="Query self-alignment (PAF)"/>
+                <param argument="--inparalog-margin" type="float" optional="true" label="Minimum MDL margin (bits) for inparalog rescue"/>
+                <param name="syntenic_guard" type="select" label="Syntenic guard">
+                    <option value="--syntenic-guard" selected="true">Enabled (--syntenic-guard)</option>
+                    <option value="--no-syntenic-guard">Disabled (--no-syntenic-guard)</option>
+                </param>
+                <param argument="--allow-dispersed-inparalogs" type="boolean" truevalue="--allow-dispersed-inparalogs" falsevalue="" checked="false" label="Allow dispersed (non-tandem) inparalogs"/>
+                <param argument="--guard-cross-edges" type="boolean" truevalue="--guard-cross-edges" falsevalue="" checked="false" label="Guard cross-edges between paralogous cliques"/>
+                <param argument="--igc-risk" type="boolean" truevalue="--igc-risk" falsevalue="" checked="false" label="Annotate interlocus gene conversion risk"/>
+            </when>
+        </conditional>
+        <param argument="--keep-all" type="boolean" truevalue="--keep-all" falsevalue="" checked="false" label="Keep all records (annotate only)" help="Cannot be combined with --net or --max-occ."/>
+    </inputs>
+    <outputs>
+        <data name="out_paf" format="paf" label="${tool.name} on ${on_string}"/>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="1">
+            <param name="paf" value="sample.paf" ftype="paf"/>
+            <param name="target" value="spA.fa" ftype="fasta"/>
+            <param name="query" value="spB.fa" ftype="fasta"/>
+            <output name="out_paf" ftype="paf">
+                <assert_contents>
+                    <has_text text="chr1"/>
+                    <has_n_lines min="1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="paf" value="sample.paf" ftype="paf"/>
+            <param name="target" value="spA.fa" ftype="fasta"/>
+            <param name="query" value="spB.fa" ftype="fasta"/>
+            <section name="netting">
+                <param name="net" value="true"/>
+                <param name="net_score" value="mdl"/>
+            </section>
+            <output name="out_paf" ftype="paf">
+                <assert_contents>
+                    <has_text text="chr1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="paf" value="sample.paf" ftype="paf"/>
+            <param name="target" value="spA.fa" ftype="fasta"/>
+            <param name="query" value="spB.fa" ftype="fasta"/>
+            <param name="keep_all" value="true"/>
+            <output name="out_paf" ftype="paf">
+                <assert_contents>
+                    <has_text text="chr1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <param name="paf" value="spA.fa" ftype="paf"/>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_filter` filters and annotates pairwise PAF alignments using reference-free Minimum Description Length (MDL) compression scoring, conformal risk control, syntenic netting, and TOAST-MDL inparalog-aware orthology resolution.
+
+## Inputs
+
+- **Input alignments**: Pairwise alignments in `paf` format.
+- **Target and query FASTA (optional)**: Enables exact sequence-based MDL rescoring and low-complexity filtering.
+- **Self-alignments (inparalog mode)**: Intraspecific self-alignment PAFs produced by `horizon_wga --self-align` for TOAST-MDL orthology classification.
+
+## Output
+
+- **Filtered PAF**: Passing (or annotated, with `--keep-all`) PAF records.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

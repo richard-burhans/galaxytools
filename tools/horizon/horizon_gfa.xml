@@ -1,0 +1,267 @@
+<tool id="horizon_gfa" name="Horizon GFA" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>streaming GFA v1.0/v1.1 stats, QC, walk extraction, MAF conversion, and incremental rGFA</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_gfa --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+#import re
+#if str($op.subcommand) == 'stats'
+    horizon_gfa stats '$op.gfa' > '$out_txt'
+#elif str($op.subcommand) == 'qc'
+    horizon_gfa qc '$op.gfa'
+        #if $op.max_segments is not None
+            --max-segments $op.max_segments
+        #end if
+        > '$out_txt'
+#elif str($op.subcommand) == 'list-walks'
+    horizon_gfa list-walks '$op.gfa'
+        #if str($op.filter).strip()
+            '$op.filter'
+            #if $op.limit is not None
+                $op.limit
+            #end if
+        #end if
+        > '$out_tabular'
+#elif str($op.subcommand) == 'extract'
+    horizon_gfa extract '$op.gfa'
+        #if $op.max_bp is not None
+            --max-bp $op.max_bp
+        #end if
+        $op.all_walks
+        '${op.sample_prefix}:${op.seq_id}:${out_fasta}'
+#elif str($op.subcommand) == 'rgfa'
+    horizon_gfa rgfa
+        --ref '$op.ref_fasta'
+        #for $q in $op.query_fastas
+            --query '$q'
+        #end for
+        --min-sv-bp $op.min_sv_bp
+        #if $op.collapse_identity is not None
+            --collapse-identity $op.collapse_identity
+            --collapse-tol $op.collapse_tol
+        #end if
+        $op.respect_softmask
+        --threads \${GALAXY_SLOTS:-1}
+        --out '$out_gfa'
+#elif str($op.subcommand) == 'from-maf'
+    horizon_gfa from-maf '$op.maf'
+        $op.duplication_aware
+        #set $seen = {}
+        #for $idx, $entry in enumerate($op.seqs)
+            #set $raw_name = str($entry.species_name).strip() if str($entry.species_name).strip() else str($entry.fasta.element_identifier)
+            #set $clean_name = re.sub(r'[^A-Za-z0-9_.-]+', '_', $raw_name).strip('_')
+            #if not $clean_name
+                #set $clean_name = 'species_' + str($idx)
+            #end if
+            #if $clean_name in $seen
+                #set $clean_name = $clean_name + '_' + str($idx)
+            #end if
+            #set $seen[$clean_name] = True
+            --seq '${clean_name}=${entry.fasta}'
+        #end for
+        --out '$out_gfa'
+#elif str($op.subcommand) == 'to-maf'
+    horizon_gfa to-maf '$op.gfa'
+        --ref '$op.ref_sample'
+        #if $op.fai
+            --fai '$op.fai'
+        #end if
+        #for $sf in $op.seq_fastas
+            --seq '$sf'
+        #end for
+        --out '$out_maf'
+#end if
+    ]]></command>
+    <inputs>
+        <conditional name="op">
+            <param name="subcommand" type="select" label="GFA operation">
+                <option value="stats" selected="true">Streaming graph summary statistics (stats)</option>
+                <option value="qc">Graph quality control and topology report (qc)</option>
+                <option value="list-walks">List haplotype walks and paths (list-walks)</option>
+                <option value="extract">Extract haplotype sequences to FASTA (extract)</option>
+                <option value="rgfa">Build incremental rGFA with optional TE collapse (rgfa)</option>
+                <option value="from-maf">Convert MAF alignment to GFA v1.1 (from-maf)</option>
+                <option value="to-maf">Project GFA v1.1 to reference-anchored MAF (to-maf)</option>
+            </param>
+            <when value="stats">
+                <param name="gfa" type="data" format="gfa1,gfa1.gz" label="Input graph (GFA)"/>
+            </when>
+            <when value="qc">
+                <param name="gfa" type="data" format="gfa1,gfa1.gz" label="Input graph (GFA)"/>
+                <param argument="--max-segments" type="integer" min="0" optional="true" label="Maximum segments to index in RAM (0 = unbounded)"/>
+            </when>
+            <when value="list-walks">
+                <param name="gfa" type="data" format="gfa1,gfa1.gz" label="Input graph (GFA)"/>
+                <param name="filter" type="text" optional="true" label="Sample prefix filter (optional)">
+                    <validator type="regex" message="Filter may only contain letters, digits, underscores, hyphens, dots, colons, or hashes.">^[A-Za-z0-9_.:#-]*$</validator>
+                </param>
+                <param name="limit" type="integer" min="1" optional="true" label="Maximum walks to display (requires filter)"/>
+            </when>
+            <when value="extract">
+                <param name="gfa" type="data" format="gfa1,gfa1.gz" label="Input graph (GFA)"/>
+                <param name="sample_prefix" type="text" value="" label="Sample prefix (e.g. spA or CHM13#0)">
+                    <expand macro="sample_id_validator"/>
+                </param>
+                <param name="seq_id" type="text" value="*" label="Sequence ID or wildcard (*)">
+                    <validator type="regex" message="Sequence ID may only contain letters, digits, underscores, hyphens, dots, or *.">^[A-Za-z0-9_.*-]+$</validator>
+                </param>
+                <param argument="--max-bp" type="integer" min="1" optional="true" label="Maximum bases to extract"/>
+                <param argument="--all-walks" type="boolean" truevalue="--all-walks" falsevalue="" checked="false" label="Extract all matching walks"/>
+            </when>
+            <when value="rgfa">
+                <param name="ref_fasta" type="data" format="fasta,fasta.gz" label="Reference assembly (FASTA)"/>
+                <param name="query_fastas" type="data" format="fasta,fasta.gz" multiple="true" label="Query haplotype assemblies (FASTA)"/>
+                <param argument="--min-sv-bp" type="integer" min="1" value="50" label="Minimum structural variant size (bp)"/>
+                <param argument="--collapse-identity" type="float" min="0.5" max="1.0" optional="true" label="Collapse redundant alt alleles above this sequence identity" help="Leave blank to keep all distinct alleles; e.g. 0.90 collapses redundant transposable-element insertions."/>
+                <param argument="--collapse-tol" type="integer" min="0" value="64" label="Breakpoint tolerance for allele collapse (bp)"/>
+                <expand macro="respect_softmask_param"/>
+            </when>
+            <when value="from-maf">
+                <param name="maf" type="data" format="maf" label="Input alignment (MAF)"/>
+                <param argument="--duplication-aware" type="boolean" truevalue="--duplication-aware" falsevalue="" checked="false" label="Duplication-aware multi-copy graph emission"/>
+                <repeat name="seqs" title="Optional source FASTAs for lossless sequence embedding" min="0">
+                    <param name="species_name" type="text" optional="true" label="Species label matching MAF prefix">
+                        <validator type="regex" message="Species labels may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]*$</validator>
+                    </param>
+                    <param name="fasta" type="data" format="fasta,fasta.gz" label="Source FASTA"/>
+                </repeat>
+            </when>
+            <when value="to-maf">
+                <param name="gfa" type="data" format="gfa1,gfa1.gz" label="Input graph (GFA)"/>
+                <param name="ref_sample" type="text" value="" label="Reference sample (sample[#hap[:seq_id]])">
+                    <expand macro="sample_id_validator"/>
+                </param>
+                <param argument="--fai" type="data" format="tabular,fai,txt" optional="true" label="Contig lengths index (FAI, optional)"/>
+                <param name="seq_fastas" type="data" format="fasta,fasta.gz" multiple="true" optional="true" label="Source FASTA files for reverse-strand contig lengths (optional)"/>
+            </when>
+        </conditional>
+    </inputs>
+    <outputs>
+        <data name="out_txt" format="txt" label="${tool.name} (${op.subcommand} report) on ${on_string}">
+            <filter>op['subcommand'] in ('stats', 'qc')</filter>
+        </data>
+        <data name="out_tabular" format="tabular" label="${tool.name} (list-walks) on ${on_string}">
+            <filter>op['subcommand'] == 'list-walks'</filter>
+        </data>
+        <data name="out_fasta" format="fasta" label="${tool.name} (extract) on ${on_string}">
+            <filter>op['subcommand'] == 'extract'</filter>
+        </data>
+        <data name="out_gfa" format="gfa1" label="${tool.name} (${op.subcommand} GFA) on ${on_string}">
+            <filter>op['subcommand'] in ('rgfa', 'from-maf')</filter>
+        </data>
+        <data name="out_maf" format="maf" label="${tool.name} (to-maf) on ${on_string}">
+            <filter>op['subcommand'] == 'to-maf'</filter>
+        </data>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="stats"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+            </conditional>
+            <output name="out_txt" ftype="txt">
+                <assert_contents>
+                    <has_text text="segments"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="qc"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+                <param name="max_segments" value="0"/>
+            </conditional>
+            <output name="out_txt" ftype="txt">
+                <assert_contents>
+                    <has_n_lines min="1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="list-walks"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+            </conditional>
+            <output name="out_tabular" ftype="tabular">
+                <assert_contents>
+                    <has_text text="spA"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="extract"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+                <param name="sample_prefix" value="spA"/>
+                <param name="seq_id" value="*"/>
+            </conditional>
+            <output name="out_fasta" ftype="fasta">
+                <assert_contents>
+                    <has_text text=">"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="rgfa"/>
+                <param name="ref_fasta" value="spA.fa" ftype="fasta"/>
+                <param name="query_fastas" value="spB.fa,spC.fa" ftype="fasta"/>
+                <param name="collapse_identity" value="0.90"/>
+            </conditional>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="SN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="from-maf"/>
+                <param name="maf" value="sample.maf" ftype="maf"/>
+            </conditional>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="to-maf"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+                <param name="ref_sample" value="spA"/>
+                <param name="fai" value="sample.fai" ftype="tabular"/>
+            </conditional>
+            <output name="out_maf" ftype="maf">
+                <assert_contents>
+                    <has_text text="##maf version=1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <conditional name="op">
+                <param name="subcommand" value="extract"/>
+                <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+                <param name="sample_prefix" value="nonexistent_sample"/>
+                <param name="seq_id" value="*"/>
+            </conditional>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_gfa` provides constant-memory streaming inspection, quality control, walk extraction, MAF conversion, and incremental reference-anchored rGFA construction (with optional sequence-identity transposable-element allele collapse) for GFA v1.0 and v1.1 pangenome graphs.
+
+## Subcommands
+
+- **stats**: Single-pass streaming counts of segments, links, paths, walks, and total sequence bases.
+- **qc**: Graph topology and integrity summary with configurable segment-index cap.
+- **list-walks**: Tabulate all `W` walks and `P` paths in the graph.
+- **extract**: Reconstruct FASTA sequences along walks matching a sample prefix and sequence ID.
+- **rgfa**: Graft structural variants from one or more query assemblies onto a linear reference with optional `--collapse-identity` deduplication.
+- **from-maf / to-maf**: Convert bidirectionally between MAF and GFA v1.1.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

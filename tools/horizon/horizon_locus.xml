@@ -1,0 +1,109 @@
+<tool id="horizon_locus" name="Horizon Locus" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>regional multi-FASTA locus aligner with BioNJ tree and frameshift repair</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_locus --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+mkdir -p work_out &&
+horizon_locus
+    --fasta '$fasta'
+    --out-prefix work_out/loc
+    #if str($ref).strip()
+        --ref '$ref'
+    #end if
+    $respect_softmask
+    $hnex
+    $consistency
+    $repair_frameshifts
+    $duplication_aware
+    --threads \${GALAXY_SLOTS:-1}
+&& mv work_out/loc.gfa '$out_gfa'
+#if not $duplication_aware
+    && mv work_out/loc.maf '$out_maf'
+    && mv work_out/loc.bionj.nwk '$out_tree'
+    && mv work_out/loc.similarity.tsv '$out_similarity'
+#end if
+    ]]></command>
+    <inputs>
+        <param argument="--fasta" type="data" format="fasta,fasta.gz" label="Multi-FASTA locus sequences"/>
+        <param argument="--ref" type="text" optional="true" label="Reference sequence name (optional)" help="Leave blank to use the first sequence in the FASTA.">
+            <expand macro="sample_id_validator"/>
+        </param>
+        <expand macro="respect_softmask_param"/>
+        <param argument="--hnex" type="boolean" truevalue="--hnex" falsevalue="" checked="false" label="Enable HNEX hierarchical alignment refinement"/>
+        <param argument="--consistency" type="boolean" truevalue="--consistency" falsevalue="" checked="false" label="Enable consistency-based multiple alignment refinement"/>
+        <param argument="--repair-frameshifts" type="boolean" truevalue="--repair-frameshifts" falsevalue="" checked="false" label="Repair coding frameshifts during alignment"/>
+        <param argument="--duplication-aware" type="boolean" truevalue="--duplication-aware" falsevalue="" checked="false" label="Duplication-aware multi-copy locus graph" help="Emits a multi-copy GFA graph only (omits MAF, BioNJ tree, and pairwise similarity matrix)."/>
+    </inputs>
+    <outputs>
+        <data name="out_gfa" format="gfa1" label="${tool.name} on ${on_string}: GFA"/>
+        <data name="out_maf" format="maf" label="${tool.name} on ${on_string}: MAF">
+            <filter>not duplication_aware</filter>
+        </data>
+        <data name="out_tree" format="newick" label="${tool.name} on ${on_string}: BioNJ tree">
+            <filter>not duplication_aware</filter>
+        </data>
+        <data name="out_similarity" format="tabular" label="${tool.name} on ${on_string}: pairwise similarity">
+            <filter>not duplication_aware</filter>
+        </data>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="4">
+            <param name="fasta" value="locus.fa" ftype="fasta"/>
+            <param name="ref" value="spA_chr1"/>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+            <output name="out_maf" ftype="maf">
+                <assert_contents>
+                    <has_text text="##maf version=1"/>
+                    <has_text text="spA_chr1"/>
+                </assert_contents>
+            </output>
+            <output name="out_tree" ftype="newick">
+                <assert_contents>
+                    <has_text text="spA_chr1"/>
+                    <has_text text=";"/>
+                </assert_contents>
+            </output>
+            <output name="out_similarity" ftype="tabular">
+                <assert_contents>
+                    <has_text text="spA_chr1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="fasta" value="locus.fa" ftype="fasta"/>
+            <param name="duplication_aware" value="true"/>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <param name="fasta" value="regions_spA.bed" ftype="fasta"/>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_locus` aligns homologous regional multi-FASTA haplotypes or paralogous gene clusters, infers a BioNJ guide tree and pairwise similarity matrix, and emits both a multiple alignment (MAF) and a variation graph (GFA v1.1), with optional consistency refinement, duplication-aware merging, and frameshift repair.
+
+## Inputs
+
+- **Multi-FASTA locus sequences**: Two or more homologous locus sequences in `fasta` or `fasta.gz` format.
+
+## Outputs
+
+- **MAF**: Multi-sequence locus alignment.
+- **GFA**: GFA v1.1 locus variation graph.
+- **BioNJ tree**: Neighbor-joining phylogenetic tree in Newick format.
+- **Pairwise similarity**: Tabular all-vs-all sequence similarity matrix.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

@@ -1,0 +1,222 @@
+<tool id="horizon_hal" name="Horizon HAL" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>pure-Rust streaming HAL archive stats, liftover, MAF, and GFA export</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_hal --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+#if str($op.subcommand) == 'stats'
+    horizon_hal stats '$op.hal'
+        #if str($op.chroms).strip()
+            --chroms '$op.chroms'
+        #end if
+        > '$out_tabular'
+#elif str($op.subcommand) == 'liftover'
+    horizon_hal liftover '$op.hal'
+        --src '$op.src'
+        --dst '$op.dst'
+        --bed '$op.bed'
+        --out '$out_bed'
+        $op.no_dupes
+        #if $op.cache_chunks is not None
+            --cache-chunks $op.cache_chunks
+        #end if
+#elif str($op.subcommand) == 'to-maf'
+    horizon_hal to-maf '$op.hal'
+        --ref '$op.ref'
+        #if str($op.seq).strip()
+            --seq '$op.seq'
+        #end if
+        #if $op.start is not None
+            --start $op.start
+        #end if
+        #if $op.length is not None
+            --length $op.length
+        #end if
+        #if str($op.targets).strip()
+            --targets '$op.targets'
+        #end if
+        #if $op.cache_chunks is not None
+            --cache-chunks $op.cache_chunks
+        #end if
+        --out '$out_maf'
+#elif str($op.subcommand) == 'to-gfa'
+    horizon_hal to-gfa '$op.hal'
+        --ref '$op.ref'
+        #if str($op.seq).strip()
+            --seq '$op.seq'
+        #end if
+        #if $op.start is not None
+            --start $op.start
+        #end if
+        #if $op.length is not None
+            --length $op.length
+        #end if
+        #if str($op.targets).strip()
+            --targets '$op.targets'
+        #end if
+        #if $op.cache_chunks is not None
+            --cache-chunks $op.cache_chunks
+        #end if
+        --out '$out_gfa'
+#end if
+    ]]></command>
+    <inputs>
+        <conditional name="op">
+            <param name="subcommand" type="select" label="HAL operation">
+                <option value="stats" selected="true">Archive tree and genome statistics (stats)</option>
+                <option value="liftover">Coordinate liftover across HAL tree (liftover)</option>
+                <option value="to-maf">Export regional or whole-genome MAF (to-maf)</option>
+                <option value="to-gfa">Export regional or whole-genome GFA v1.1 (to-gfa)</option>
+            </param>
+            <when value="stats">
+                <param name="hal" type="data" format="h5,binary" label="Input HAL archive"/>
+                <param argument="--chroms" type="text" optional="true" label="List chromosomes for this genome (optional)">
+                    <validator type="regex" message="Genome names may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]*$</validator>
+                </param>
+            </when>
+            <when value="liftover">
+                <param name="hal" type="data" format="h5,binary" label="Input HAL archive"/>
+                <param argument="--src" type="text" value="" label="Source genome name">
+                    <validator type="regex" message="Genome names may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]+$</validator>
+                </param>
+                <param argument="--dst" type="text" value="" label="Destination genome name">
+                    <validator type="regex" message="Genome names may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]+$</validator>
+                </param>
+                <param argument="--bed" type="data" format="bed" label="Source intervals (BED)"/>
+                <param argument="--no-dupes" type="boolean" truevalue="--no-dupes" falsevalue="" checked="false" label="Suppress paralogous duplicate projections (--no-dupes)"/>
+                <param argument="--cache-chunks" type="integer" min="1" optional="true" label="HDF5 chunk cache capacity"/>
+            </when>
+            <when value="to-maf">
+                <param name="hal" type="data" format="h5,binary" label="Input HAL archive"/>
+                <param argument="--ref" type="text" value="" label="Reference genome name">
+                    <validator type="regex" message="Genome names may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]+$</validator>
+                </param>
+                <param argument="--seq" type="text" optional="true" label="Reference sequence/chromosome name (optional)">
+                    <validator type="regex" message="Sequence names may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]*$</validator>
+                </param>
+                <param argument="--start" type="integer" min="0" optional="true" label="0-based window start (bp)"/>
+                <param argument="--length" type="integer" min="1" optional="true" label="Window length (bp)"/>
+                <param argument="--targets" type="text" optional="true" label="Comma-separated target genomes (optional)">
+                    <validator type="regex" message="Target list may only contain genome names separated by commas.">^[A-Za-z0-9_.,-]*$</validator>
+                </param>
+                <param argument="--cache-chunks" type="integer" min="1" optional="true" label="HDF5 chunk cache capacity"/>
+            </when>
+            <when value="to-gfa">
+                <param name="hal" type="data" format="h5,binary" label="Input HAL archive"/>
+                <param argument="--ref" type="text" value="" label="Reference genome name">
+                    <validator type="regex" message="Genome names may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]+$</validator>
+                </param>
+                <param argument="--seq" type="text" optional="true" label="Reference sequence/chromosome name (optional)">
+                    <validator type="regex" message="Sequence names may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]*$</validator>
+                </param>
+                <param argument="--start" type="integer" min="0" optional="true" label="0-based window start (bp)"/>
+                <param argument="--length" type="integer" min="1" optional="true" label="Window length (bp)"/>
+                <param argument="--targets" type="text" optional="true" label="Comma-separated target genomes (optional)">
+                    <validator type="regex" message="Target list may only contain genome names separated by commas.">^[A-Za-z0-9_.,-]*$</validator>
+                </param>
+                <param argument="--cache-chunks" type="integer" min="1" optional="true" label="HDF5 chunk cache capacity"/>
+            </when>
+        </conditional>
+    </inputs>
+    <outputs>
+        <data name="out_tabular" format="tabular" label="${tool.name} (stats) on ${on_string}">
+            <filter>op['subcommand'] == 'stats'</filter>
+        </data>
+        <data name="out_bed" format="bed" label="${tool.name} (liftover) on ${on_string}">
+            <filter>op['subcommand'] == 'liftover'</filter>
+        </data>
+        <data name="out_maf" format="maf" label="${tool.name} (to-maf) on ${on_string}">
+            <filter>op['subcommand'] == 'to-maf'</filter>
+        </data>
+        <data name="out_gfa" format="gfa1" label="${tool.name} (to-gfa) on ${on_string}">
+            <filter>op['subcommand'] == 'to-gfa'</filter>
+        </data>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="stats"/>
+                <param name="hal" value="halTest.hal" ftype="h5"/>
+            </conditional>
+            <output name="out_tabular" ftype="tabular">
+                <assert_contents>
+                    <has_text text="Genome_1"/>
+                    <has_text text="Genome_2"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="stats"/>
+                <param name="hal" value="halTest.hal" ftype="h5"/>
+                <param name="chroms" value="Genome_1"/>
+            </conditional>
+            <output name="out_tabular" ftype="tabular">
+                <assert_contents>
+                    <has_text text="Genome_1_seq"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="liftover"/>
+                <param name="hal" value="halTest.hal" ftype="h5"/>
+                <param name="src" value="Genome_1"/>
+                <param name="dst" value="Genome_2"/>
+                <param name="bed" value="hal_regions.bed" ftype="bed"/>
+            </conditional>
+            <output name="out_bed" ftype="bed">
+                <assert_contents>
+                    <has_text text="Genome_2_seq"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="to-maf"/>
+                <param name="hal" value="halTest.hal" ftype="h5"/>
+                <param name="ref" value="Genome_1"/>
+            </conditional>
+            <output name="out_maf" ftype="maf">
+                <assert_contents>
+                    <has_text text="##maf version=1"/>
+                    <has_text text="Genome_1.Genome_1_seq"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <conditional name="op">
+                <param name="subcommand" value="to-gfa"/>
+                <param name="hal" value="halTest.hal" ftype="h5"/>
+                <param name="ref" value="Genome_1"/>
+            </conditional>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:1.1"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <conditional name="op">
+                <param name="subcommand" value="stats"/>
+                <param name="hal" value="halTest.hal" ftype="h5"/>
+                <param name="chroms" value="NoSuchGenome"/>
+            </conditional>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_hal` reads Hierarchical Alignment (HAL / HDF5) comparative-genomics archives lazily in pure Rust without requiring C++ `libhdf5` or `halTools`. It streams only the HDF5 chunks intersecting the queried genomic region, keeping peak memory low even on multi-gigabyte multi-species archives.
+
+## Subcommands
+
+- **stats**: Print the phylogenetic guide tree and per-genome segment/length table, or list chromosomes for a specific genome (`--chroms`).
+- **liftover**: Lift BED intervals between any two genomes in the HAL tree, with optional `--no-dupes` filtering.
+- **to-maf**: Export a reference-anchored MAF for a full genome or genomic window (`--seq`, `--start`, `--length`).
+- **to-gfa**: Export a GFA v1.1 variation graph with exact `W` walks directly from a HAL archive.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

@@ -1,0 +1,102 @@
+<tool id="horizon_clean" name="Horizon Clean" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>KT/Jeffreys MDL GFA junction scorer, bubble cutter, and graph cleaner</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_clean --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+horizon_clean
+    --gfa '$gfa'
+    --out '$out_gfa'
+    --flank $junction.flank
+    --min-cp-bits $junction.min_cp_bits
+    $junction.no_cp_sever
+    $pruning.prune_unsupported
+    #if $pruning.min_haplotypes is not None
+        --min-haplotypes $pruning.min_haplotypes
+    #end if
+    #if $pruning.species_groups
+        --species-groups '$pruning.species_groups'
+    #end if
+    #if $pruning.protect_bubble_min_bp is not None
+        --protect-bubble-min-bp $pruning.protect_bubble_min_bp
+    #end if
+    #if $pruning.clip_bubbles_bp is not None
+        --clip-bubbles-bp $pruning.clip_bubbles_bp
+    #end if
+    $pruning.el_mdl_prune
+    $topology.break_cycles
+    #if $topology.max_ref_jump_bp is not None
+        --max-ref-jump-bp $topology.max_ref_jump_bp
+    #end if
+    $topology.compact
+    --threads \${GALAXY_SLOTS:-1}
+    ]]></command>
+    <inputs>
+        <param argument="--gfa" type="data" format="gfa1,gfa1.gz" label="Input pangenome graph (GFA)"/>
+        <section name="junction" title="MDL junction scoring" expanded="false">
+            <param argument="--flank" type="integer" min="1" value="128" label="Junction flank length (bp)"/>
+            <param argument="--min-cp-bits" type="float" value="12.0" label="Minimum changepoint bits to sever a junction"/>
+            <param argument="--no-cp-sever" type="boolean" truevalue="--no-cp-sever" falsevalue="" checked="false" label="Disable changepoint junction severing"/>
+        </section>
+        <section name="pruning" title="Bubble and haplotype pruning" expanded="false">
+            <param argument="--prune-unsupported" type="boolean" truevalue="--prune-unsupported" falsevalue="" checked="false" label="Prune segments unsupported by walks/paths"/>
+            <param argument="--min-haplotypes" type="integer" min="1" optional="true" label="Minimum haplotype support to retain a node"/>
+            <param argument="--species-groups" type="data" format="tabular" optional="true" label="Species-group mapping table (TSV)"/>
+            <param argument="--protect-bubble-min-bp" type="integer" min="1" optional="true" label="Protect bubbles at least this length (bp)"/>
+            <param argument="--clip-bubbles-bp" type="integer" min="1" optional="true" label="Clip bubbles shorter than this length (bp)"/>
+            <param argument="--el-mdl-prune" type="boolean" truevalue="--el-mdl-prune" falsevalue="" checked="false" label="Enable edge-length MDL pruning"/>
+        </section>
+        <section name="topology" title="Topology and compaction" expanded="false">
+            <param argument="--break-cycles" type="boolean" truevalue="--break-cycles" falsevalue="" checked="false" label="Break graph cycles"/>
+            <param argument="--max-ref-jump-bp" type="integer" min="1" optional="true" label="Maximum allowed reference jump (bp)"/>
+            <param argument="--compact" type="boolean" truevalue="--compact" falsevalue="" checked="false" label="Compact unbranched unitig chains"/>
+        </section>
+    </inputs>
+    <outputs>
+        <data name="out_gfa" format="gfa1" label="${tool.name} on ${on_string}"/>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="1">
+            <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="gfa" value="sample.gfa" ftype="gfa1"/>
+            <section name="pruning">
+                <param name="prune_unsupported" value="true"/>
+            </section>
+            <section name="topology">
+                <param name="compact" value="true"/>
+            </section>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <param name="gfa" value="regions_spA.bed" ftype="gfa1"/>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_clean` scores pangenome graph junctions using 4-base Krichevsky-Trofimov / Jeffreys Minimum Description Length (MDL) statistics, severs spurious low-information junctions, prunes unsupported segments or small bubbles, optionally breaks cycles, and compacts unbranched unitig chains.
+
+## Inputs
+
+- **Input pangenome graph**: GFA v1.0 or v1.1 (`gfa1` or `gfa1.gz`).
+- **Species-group table (optional)**: Tabular mapping used to preserve clade-specific alleles during haplotype filtering.
+
+## Output
+
+- **Cleaned GFA**: Simplified GFA v1.1 graph.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

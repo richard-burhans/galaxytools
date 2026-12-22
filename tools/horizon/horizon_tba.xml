@@ -1,0 +1,195 @@
+<tool id="horizon_tba" name="Horizon TBA" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>reference-free multi-genome alignment and pangenome graph construction</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_tba --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+#import re
+mkdir -p work_out &&
+#if str($input_mode.mode) == 'from_pafs'
+    mkdir -p work_pafs &&
+    #for $pidx, $pf in enumerate($input_mode.pafs)
+        #set $pname = re.sub(r'[^A-Za-z0-9_.-]+', '_', str($pf.pair_label).strip())
+        ln -s '$pf.paf' 'work_pafs/${pname}.paf' &&
+    #end for
+#end if
+horizon_tba
+    #if str($input_mode.mode) == 'from_pafs'
+        --duplication-aware
+        --from-pafs work_pafs
+        --variation-gfa
+        #if $input_mode.max_copies is not None
+            --max-copies $input_mode.max_copies
+        #end if
+        #if $input_mode.min_fragment_bp is not None
+            --min-fragment-bp $input_mode.min_fragment_bp
+        #end if
+    #else
+        --max-contigs $advanced.max_contigs
+        #if $advanced.auto_hinges is not None
+            --auto-hinges $advanced.auto_hinges
+        #end if
+        $advanced.progressive_ancestors
+        #if $advanced.progressive_ancestors
+            --ancestral-model '$advanced.ancestral_model'
+        #end if
+        $masking.respect_softmask
+        $masking.tantan
+        $advanced.amplicon_rescue
+        $advanced.pairing_policy
+    #end if
+    --threads \${GALAXY_SLOTS:-1}
+    #if $tree
+        --tree '$tree'
+    #end if
+    work_out/tba
+    #set $seen = {}
+    #for $idx, $entry in enumerate($genomes)
+        #set $raw_name = str($entry.species_name).strip() if str($entry.species_name).strip() else str($entry.fasta.element_identifier)
+        #set $clean_name = re.sub(r'[^A-Za-z0-9_.-]+', '_', $raw_name).strip('_')
+        #if not $clean_name
+            #set $clean_name = 'genome_' + str($idx)
+        #end if
+        #if $clean_name in $seen
+            #set $clean_name = $clean_name + '_' + str($idx)
+        #end if
+        #set $seen[$clean_name] = True
+        '${clean_name}=${entry.fasta}'
+    #end for
+&& mv work_out/tba.maf '$out_maf'
+&& mv work_out/tba.gfa '$out_gfa'
+    ]]></command>
+    <inputs>
+        <conditional name="input_mode">
+            <param name="mode" type="select" label="Alignment source mode">
+                <option value="all_vs_all" selected="true">De novo all-vs-all / two-tier TBA from FASTAs</option>
+                <option value="from_pafs">Duplication-aware TOAST-MDL merge from precomputed PAFs</option>
+            </param>
+            <when value="all_vs_all"/>
+            <when value="from_pafs">
+                <repeat name="pafs" title="Precomputed pairwise PAFs" min="1" default="1">
+                    <param name="pair_label" type="text" value="" label="Pair label (spA__spB)" help="Must match speciesA__speciesB from the input genome labels.">
+                        <validator type="regex" message="Pair labels must match spA__spB using letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+$</validator>
+                    </param>
+                    <param name="paf" type="data" format="paf" label="Pairwise PAF"/>
+                </repeat>
+                <param argument="--max-copies" type="integer" min="1" optional="true" label="Maximum copies per species per block"/>
+                <param argument="--min-fragment-bp" type="integer" min="1" optional="true" label="Minimum aligned fragment span (bp)"/>
+            </when>
+        </conditional>
+        <repeat name="genomes" title="Input genomes" min="2" default="2">
+            <param name="species_name" type="text" optional="true" label="Species or haplotype label" help="Optional explicit name (defaults to sanitized dataset name).">
+                <validator type="regex" message="Species labels may only contain letters, digits, underscores, hyphens, and dots.">^[A-Za-z0-9_.-]*$</validator>
+            </param>
+            <param name="fasta" type="data" format="fasta,fasta.gz" label="Genome assembly (FASTA)"/>
+        </repeat>
+        <param argument="--tree" type="data" format="newick,nhx,txt" optional="true" label="Guide tree (Newick, optional)"/>
+        <section name="masking" title="Repeat masking" expanded="false">
+            <expand macro="respect_softmask_param"/>
+            <param argument="--tantan" type="boolean" truevalue="--tantan" falsevalue="" checked="false" label="Softmask tandem repeats with tantan HMM"/>
+        </section>
+        <section name="advanced" title="Pangenome and scheduling options" expanded="false">
+            <param argument="--max-contigs" type="integer" min="0" value="0" label="Maximum contigs per genome" help="0 aligns all contigs."/>
+            <param argument="--auto-hinges" type="integer" min="2" optional="true" label="Auto-select clade hinges (two-tier mode)"/>
+            <param argument="--progressive-ancestors" type="boolean" truevalue="--progressive-ancestors" falsevalue="" checked="false" label="Bottom-up progressive ancestral alignment"/>
+            <param argument="--ancestral-model" type="select" label="Ancestral reconstruction model">
+                <option value="fitch" selected="true">Fitch parsimony</option>
+                <option value="ml">Maximum likelihood (HKY85 + 2-state CTMC indel)</option>
+            </param>
+            <param argument="--amplicon-rescue" type="boolean" truevalue="--amplicon-rescue" falsevalue="" checked="false" label="Enable period/rank-bounded amplicon rescue"/>
+            <param name="pairing_policy" type="select" label="Contig-pair scheduling policy">
+                <option value="--rbest" selected="true">Reciprocal-best (--rbest)</option>
+                <option value="--all-pairs">All contig pairs (--all-pairs)</option>
+            </param>
+        </section>
+    </inputs>
+    <outputs>
+        <data name="out_maf" format="maf" label="${tool.name} on ${on_string}: MAF"/>
+        <data name="out_gfa" format="gfa1" label="${tool.name} on ${on_string}: GFA"/>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="2">
+            <repeat name="genomes">
+                <param name="species_name" value="spA"/>
+                <param name="fasta" value="spA.fa" ftype="fasta"/>
+            </repeat>
+            <repeat name="genomes">
+                <param name="species_name" value="spB"/>
+                <param name="fasta" value="spB.fa" ftype="fasta"/>
+            </repeat>
+            <repeat name="genomes">
+                <param name="species_name" value="spC"/>
+                <param name="fasta" value="spC.fa" ftype="fasta"/>
+            </repeat>
+            <output name="out_maf" ftype="maf">
+                <assert_contents>
+                    <has_text text="##maf version=1"/>
+                    <has_text text="spA.chr1"/>
+                    <has_text text="spB.chr1"/>
+                    <has_text text="spC.chr1"/>
+                </assert_contents>
+            </output>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="2">
+            <conditional name="input_mode">
+                <param name="mode" value="from_pafs"/>
+                <repeat name="pafs">
+                    <param name="pair_label" value="spA__spB"/>
+                    <param name="paf" value="sample.paf" ftype="paf"/>
+                </repeat>
+            </conditional>
+            <repeat name="genomes">
+                <param name="species_name" value="spA"/>
+                <param name="fasta" value="spA.fa.gz" ftype="fasta.gz"/>
+            </repeat>
+            <repeat name="genomes">
+                <param name="species_name" value="spB"/>
+                <param name="fasta" value="spB.fa" ftype="fasta"/>
+            </repeat>
+            <output name="out_maf" ftype="maf">
+                <assert_contents>
+                    <has_text text="##maf version=1"/>
+                </assert_contents>
+            </output>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <repeat name="genomes">
+                <param name="species_name" value="spA"/>
+                <param name="fasta" value="spA.fa" ftype="fasta"/>
+            </repeat>
+            <repeat name="genomes">
+                <param name="species_name" value="spB"/>
+                <param name="fasta" value="spB.fa" ftype="fasta"/>
+            </repeat>
+            <param name="tree" value="regions_spA.bed" ftype="txt"/>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_tba` constructs reference-free multi-species alignments and pangenome graphs from two or more genome assemblies using threaded blockset alignment with optional clade-hinge scaling, progressive ancestral reconstruction, and duplication-aware multi-copy merging.
+
+## Inputs
+
+- **Input genomes**: Two or more genome assemblies in `fasta` or `fasta.gz` format, each with an optional explicit species or haplotype label.
+- **Guide tree (optional)**: Newick guide tree controlling alignment order or ancestral reconstruction.
+
+## Outputs
+
+- **MAF**: Multi-species Multiple Alignment Format blocks.
+- **GFA**: GFA v1.1 pangenome graph topology.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

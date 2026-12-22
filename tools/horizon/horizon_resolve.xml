@@ -1,0 +1,202 @@
+<tool id="horizon_resolve" name="Horizon Resolve" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>MDL e-graph pangenome resolver and phased snarl VCF exporter</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <version_command>horizon_resolve --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+horizon_resolve
+    '$input_gfa'
+    #if not $vcf_only
+        --out '$out_gfa'
+    #else
+        --vcf-only
+    #end if
+    #if str($vcf_options.emit_vcf) == 'yes'
+        --vcf '$out_vcf'
+        #if str($vcf_options.vcf_ref).strip()
+            --vcf-ref '$vcf_options.vcf_ref'
+        #end if
+        $vcf_options.nested_snarls
+    #end if
+    #if $extra_outputs.emit_cn
+        --annotate-copy-number '$out_cn'
+    #end if
+    #if $extra_outputs.emit_topology
+        --topology-json '$out_topology'
+    #end if
+    #if $extra_outputs.emit_hairpins
+        --hairpins-json '$out_hairpins'
+    #end if
+    $advanced.poa_snarls
+    $advanced.collapse_dups
+    $advanced.tag_walks
+    $advanced.rgfa_tags
+    #if str($advanced.rgfa_ref).strip()
+        --rgfa-ref '$advanced.rgfa_ref'
+    #end if
+    #if $advanced.max_bubble_steps is not None
+        --max-bubble-steps $advanced.max_bubble_steps
+    #end if
+    #if $advanced.min_anchor_bp is not None
+        --min-anchor-bp $advanced.min_anchor_bp
+    #end if
+    #if $advanced.divergence is not None
+        --divergence $advanced.divergence
+    #end if
+    --threads \${GALAXY_SLOTS:-1}
+    ]]></command>
+    <inputs>
+        <param name="input_gfa" type="data" format="gfa1,gfa1.gz" label="Input pangenome graph (GFA)"/>
+        <param argument="--vcf-only" type="boolean" truevalue="--vcf-only" falsevalue="" checked="false" label="VCF-only mode (skip GFA rewriting)"/>
+        <conditional name="vcf_options">
+            <param name="emit_vcf" type="select" label="Export phased snarl VCFv4.2">
+                <option value="yes" selected="true">Yes</option>
+                <option value="no">No</option>
+            </param>
+            <when value="yes">
+                <param argument="--vcf-ref" type="text" optional="true" label="Reference sample name for VCF projection" help="Leave blank to use the first reference walk in the graph.">
+                    <expand macro="sample_id_validator"/>
+                </param>
+                <param argument="--nested-snarls" type="boolean" truevalue="--nested-snarls" falsevalue="" checked="false" label="Emit nested (LV=1) reference-anchored snarls"/>
+            </when>
+            <when value="no"/>
+        </conditional>
+        <section name="extra_outputs" title="Optional annotations and topology metrics" expanded="false">
+            <param name="emit_cn" type="boolean" checked="false" label="Annotate per-haplotype copy number (TSV)"/>
+            <param name="emit_topology" type="boolean" checked="false" label="Write snarl and cyclic-component topology summary (JSON)" help="Requires full resolution (cannot be combined with --vcf-only)."/>
+            <param name="emit_hairpins" type="boolean" checked="false" label="Write biedged hairpin-inversion topology metrics (JSON)" help="Requires full resolution (cannot be combined with --vcf-only)."/>
+        </section>
+        <section name="advanced" title="E-graph and tagging options" expanded="false">
+            <param argument="--poa-snarls" type="boolean" truevalue="--poa-snarls" falsevalue="" checked="false" label="Run POA snarl refinement prior to e-graph resolution"/>
+            <param argument="--collapse-dups" type="boolean" truevalue="--collapse-dups" falsevalue="" checked="false" label="Collapse duplicated bubble alleles"/>
+            <param argument="--tag-walks" type="boolean" truevalue="--tag-walks" falsevalue="" checked="false" label="Tag rewritten walks"/>
+            <param argument="--rgfa-tags" type="boolean" truevalue="--rgfa-tags" falsevalue="" checked="false" label="Emit unified rGFA SN/SO/SR tags"/>
+            <param argument="--rgfa-ref" type="text" optional="true" label="Reference sample for rGFA tags">
+                <expand macro="sample_id_validator"/>
+            </param>
+            <param argument="--max-bubble-steps" type="integer" min="1" optional="true" label="Maximum steps per bubble window"/>
+            <param argument="--min-anchor-bp" type="integer" min="1" optional="true" label="Minimum shared anchor length (bp)"/>
+            <param argument="--divergence" type="float" min="0" max="1" optional="true" label="Expected sequence divergence"/>
+        </section>
+    </inputs>
+    <outputs>
+        <data name="out_gfa" format="gfa1" label="${tool.name} on ${on_string}: resolved GFA">
+            <filter>not vcf_only</filter>
+        </data>
+        <data name="out_vcf" format="vcf" label="${tool.name} on ${on_string}: phased snarl VCF">
+            <filter>vcf_options['emit_vcf'] == 'yes'</filter>
+        </data>
+        <data name="out_cn" format="tabular" label="${tool.name} on ${on_string}: copy-number table">
+            <filter>extra_outputs['emit_cn']</filter>
+        </data>
+        <data name="out_topology" format="json" label="${tool.name} on ${on_string}: topology JSON">
+            <filter>extra_outputs['emit_topology']</filter>
+        </data>
+        <data name="out_hairpins" format="json" label="${tool.name} on ${on_string}: hairpins JSON">
+            <filter>extra_outputs['emit_hairpins']</filter>
+        </data>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="2">
+            <param name="input_gfa" value="sample.gfa" ftype="gfa1"/>
+            <conditional name="vcf_options">
+                <param name="emit_vcf" value="yes"/>
+                <param name="vcf_ref" value="spA"/>
+            </conditional>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+            <output name="out_vcf" ftype="vcf">
+                <assert_contents>
+                    <has_text text="##fileformat=VCFv4.2"/>
+                    <has_text text="#CHROM"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="5">
+            <param name="input_gfa" value="sample.gfa" ftype="gfa1"/>
+            <conditional name="vcf_options">
+                <param name="emit_vcf" value="yes"/>
+                <param name="vcf_ref" value="spA"/>
+                <param name="nested_snarls" value="true"/>
+            </conditional>
+            <section name="extra_outputs">
+                <param name="emit_cn" value="true"/>
+                <param name="emit_topology" value="true"/>
+                <param name="emit_hairpins" value="true"/>
+            </section>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+            <output name="out_vcf" ftype="vcf">
+                <assert_contents>
+                    <has_text text="##fileformat=VCFv4.2"/>
+                </assert_contents>
+            </output>
+            <output name="out_cn" ftype="tabular">
+                <assert_contents>
+                    <has_size min="1"/>
+                </assert_contents>
+            </output>
+            <output name="out_topology" ftype="json">
+                <assert_contents>
+                    <has_text text="{"/>
+                </assert_contents>
+            </output>
+            <output name="out_hairpins" ftype="json">
+                <assert_contents>
+                    <has_text text="{"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input_gfa" value="sample.gfa" ftype="gfa1"/>
+            <param name="vcf_only" value="true"/>
+            <conditional name="vcf_options">
+                <param name="emit_vcf" value="yes"/>
+                <param name="vcf_ref" value="spA"/>
+            </conditional>
+            <output name="out_vcf" ftype="vcf">
+                <assert_contents>
+                    <has_text text="##fileformat=VCFv4.2"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input_gfa" value="sample.gfa" ftype="gfa1"/>
+            <conditional name="vcf_options">
+                <param name="emit_vcf" value="no"/>
+            </conditional>
+            <output name="out_gfa" ftype="gfa1">
+                <assert_contents>
+                    <has_text text="H&#9;VN:Z:"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_failure="true">
+            <param name="input_gfa" value="regions_spA.bed" ftype="gfa1"/>
+        </test>
+    </tests>
+    <help format="markdown"><![CDATA[
+## What it does
+
+`horizon_resolve` decomposes GFA v1.0/v1.1 `P`/`W` paths into bounded snarl windows between shared anchors, runs MDL-calibrated k-copy e-graph saturation, writes a simplified GFA v1.1 graph, and optionally projects Tarjan snarls (including explicit `SVTYPE=INV` inversions and optional `LV=1` nested bubbles) into phased VCFv4.2 along with copy-number and topology reports.
+
+## Inputs
+
+- **Input pangenome graph**: GFA v1.0 or v1.1 (`gfa1` or `gfa1.gz`).
+
+## Outputs
+
+- **Resolved GFA**: Rewritten GFA v1.1 graph (omitted when `--vcf-only` is enabled).
+- **Phased snarl VCF**: Reference-projected VCFv4.2 calls with per-allele `INV_ALT` annotations.
+- **Copy-number table / Topology JSON / Hairpins JSON**: Optional per-haplotype copy-number annotations and graph-topology diagnostics.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

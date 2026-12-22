@@ -1,0 +1,37 @@
+<macros>
+    <token name="@TOOL_VERSION@">0.1.0</token>
+    <token name="@VERSION_SUFFIX@">0</token>
+    <token name="@PROFILE@">25.0</token>
+
+    <!--
+        Pre-Bioconda dev container built from horizon-aligner/containers/Dockerfile.
+        Once horizon-aligner is published on Bioconda, replace the container tag with:
+            <requirement type="package" version="@TOOL_VERSION@">horizon-aligner</requirement>
+    -->
+    <xml name="requirements">
+        <requirements>
+            <container type="docker">ghcr.io/richard-burhans/horizon-aligner:@TOOL_VERSION@-dev</container>
+        </requirements>
+    </xml>
+
+    <xml name="respect_softmask_param">
+        <param argument="--respect-softmask" type="boolean" truevalue="--respect-softmask" falsevalue="" checked="false" label="Respect lowercase softmasking" help="Skip lowercase softmasked bases during seeding."/>
+    </xml>
+
+    <xml name="sample_id_validator">
+        <validator type="regex" message="Identifiers may only contain letters, digits, underscores, hyphens, dots, colons, or hashes.">^[A-Za-z0-9_.:#-]+$</validator>
+    </xml>
+
+    <xml name="citations">
+        <citations>
+            <citation type="bibtex">
+@software{horizon_aligner,
+  author = {Burhans, Richard C.},
+  title = {Horizon: Pure-Rust information-theoretic whole-genome alignment and pangenome graph suite},
+  url = {https://github.com/richard-burhans/horizon-aligner},
+  version = {0.1.0}
+}
+            </citation>
+        </citations>
+    </xml>
+</macros>

@@ -1,0 +1,31 @@
+categories:
+- Sequence Analysis
+- Assembly
+- Variant Analysis
+- Convert Formats
+description: Information-theoretic whole-genome alignment, pangenome graph, and streaming HAL/GFA suite
+homepage_url: https://github.com/richard-burhans/horizon-aligner
+long_description: |
+  Galaxy tool suite wrapping the pure-Rust Horizon genome alignment and
+  pangenome suite (https://github.com/richard-burhans/horizon-aligner):
+
+  - horizon_wga: Pairwise whole-genome alignment (PAF, MAF, GFA, UCSC chain/net)
+  - horizon_filter: Reference-free MDL, CRC, syntenic-netting, and TOAST-MDL PAF filtering
+  - horizon_tba: Reference-free multi-genome TBA/pangenome construction (MAF + GFA)
+  - horizon_resolve: MDL k-copy e-graph resolver, copy-number annotation, and phased snarl VCFv4.2 export
+  - horizon_clean: KT/Jeffreys MDL GFA junction scorer, bubble cutter, and graph cleaner
+  - horizon_gfa: Streaming GFA v1.0/v1.1 stats, QC, walk extraction, MAF conversion, and incremental rGFA
+  - horizon_hal: Pure-Rust streaming HAL stats, liftover, MAF, and GFA export (zero libhdf5)
+  - horizon_lift: Graph-aware (--gfa) and UCSC chain (--chain) BED/GFF3 coordinate liftover
+  - horizon_locus: Regional multi-FASTA locus aligner with BioNJ tree and frameshift repair
+name: horizon
+owner: richard-burhans
+remote_repository_url: https://github.com/richard-burhans/galaxytools/tree/main/tools/horizon
+type: unrestricted
+auto_tool_repositories:
+  name_template: "{{ tool_id }}"
+  description_template: "Wrapper for Horizon: {{ tool_name }}."
+suite:
+  name: "suite_horizon"
+  description: "Horizon whole-genome alignment, pangenome graph, and streaming HAL/GFA suite."
+  type: repository_suite_definition
