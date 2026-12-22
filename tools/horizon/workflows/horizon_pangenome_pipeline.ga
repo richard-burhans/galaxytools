@@ -1,0 +1,284 @@
+{
+  "a_galaxy_workflow": "true",
+  "annotation": "End-to-end Horizon pairwise whole-genome alignment, MDL filtering, reference-free pangenome construction, snarl/VCF resolution, and streaming GFA statistics.",
+  "creator": [
+    {
+      "class": "Person",
+      "identifier": "https://orcid.org/0009-0006-5949-0958",
+      "name": "Richard C. Burhans"
+    },
+    {
+      "class": "Person",
+      "identifier": "https://orcid.org/0000-0002-5987-8032",
+      "name": "Anton Nekrutenko"
+    }
+  ],
+  "format-version": "0.1",
+  "license": "MIT",
+  "name": "Horizon Pairwise-to-Pangenome & Snarl VCF Pipeline",
+  "release": "0.1.0",
+  "tags": [
+    "horizon",
+    "pangenome",
+    "whole-genome-alignment",
+    "gfa",
+    "vcf"
+  ],
+  "uuid": "8c52b3b0-7b1f-4e4e-9f0a-1a2b3c4d5e6f",
+  "version": 1,
+  "steps": {
+    "0": {
+      "annotation": "Target/reference genome assembly (FASTA or FASTA.gz).",
+      "content_id": null,
+      "errors": null,
+      "id": 0,
+      "input_connections": {},
+      "inputs": [
+        {
+          "description": "Target genome FASTA",
+          "name": "Target Genome (FASTA)"
+        }
+      ],
+      "label": "Target Genome (FASTA)",
+      "name": "Input dataset",
+      "outputs": [],
+      "position": {
+        "left": 0,
+        "top": 0
+      },
+      "tool_id": null,
+      "tool_state": "{\"optional\": false, \"format\": [\"fasta\", \"fasta.gz\"], \"tag\": null}",
+      "tool_version": null,
+      "type": "data_input",
+      "uuid": "11111111-1111-4111-8111-000000000000",
+      "workflow_outputs": []
+    },
+    "1": {
+      "annotation": "Query genome assembly (FASTA or FASTA.gz).",
+      "content_id": null,
+      "errors": null,
+      "id": 1,
+      "input_connections": {},
+      "inputs": [
+        {
+          "description": "Query genome FASTA",
+          "name": "Query Genome (FASTA)"
+        }
+      ],
+      "label": "Query Genome (FASTA)",
+      "name": "Input dataset",
+      "outputs": [],
+      "position": {
+        "left": 0,
+        "top": 140
+      },
+      "tool_id": null,
+      "tool_state": "{\"optional\": false, \"format\": [\"fasta\", \"fasta.gz\"], \"tag\": null}",
+      "tool_version": null,
+      "type": "data_input",
+      "uuid": "11111111-1111-4111-8111-000000000001",
+      "workflow_outputs": []
+    },
+    "2": {
+      "annotation": "Pairwise whole-genome alignment with local-composition MDL scoring.",
+      "content_id": "horizon_wga",
+      "errors": null,
+      "id": 2,
+      "input_connections": {
+        "mode_cond|target": {
+          "id": 0,
+          "output_name": "output"
+        },
+        "mode_cond|query": {
+          "id": 1,
+          "output_name": "output"
+        }
+      },
+      "inputs": [],
+      "label": "Horizon Pairwise WGA (PAF)",
+      "name": "Horizon WGA",
+      "outputs": [
+        {
+          "name": "out_paf",
+          "type": "paf"
+        }
+      ],
+      "position": {
+        "left": 280,
+        "top": 50
+      },
+      "post_job_actions": {},
+      "tool_id": "horizon_wga",
+      "tool_state": "{\"mode_cond\": {\"align_mode\": \"pairwise\", \"target\": null, \"query\": null}, \"outputs_select\": [\"paf\"]}",
+      "tool_version": "0.1.0+galaxy0",
+      "type": "tool",
+      "uuid": "11111111-1111-4111-8111-000000000002",
+      "workflow_outputs": []
+    },
+    "3": {
+      "annotation": "Reference-free MDL & syntenic netting filter on pairwise PAF alignments.",
+      "content_id": "horizon_filter",
+      "errors": null,
+      "id": 3,
+      "input_connections": {
+        "input_paf": {
+          "id": 2,
+          "output_name": "out_paf"
+        },
+        "target_fasta": {
+          "id": 0,
+          "output_name": "output"
+        },
+        "query_fasta": {
+          "id": 1,
+          "output_name": "output"
+        }
+      },
+      "inputs": [],
+      "label": "Horizon MDL & Netting Filter",
+      "name": "Horizon Filter",
+      "outputs": [
+        {
+          "name": "out_paf",
+          "type": "paf"
+        }
+      ],
+      "position": {
+        "left": 560,
+        "top": 50
+      },
+      "post_job_actions": {},
+      "tool_id": "horizon_filter",
+      "tool_state": "{\"net\": true}",
+      "tool_version": "0.1.0+galaxy0",
+      "type": "tool",
+      "uuid": "11111111-1111-4111-8111-000000000003",
+      "workflow_outputs": []
+    },
+    "4": {
+      "annotation": "Build a lossless variation GFA v1.1 pangenome graph from filtered alignments.",
+      "content_id": "horizon_tba",
+      "errors": null,
+      "id": 4,
+      "input_connections": {
+        "mode_cond|paf_inputs_0|paf": {
+          "id": 3,
+          "output_name": "out_paf"
+        },
+        "fasta_inputs_0|fasta": {
+          "id": 0,
+          "output_name": "output"
+        },
+        "fasta_inputs_1|fasta": {
+          "id": 1,
+          "output_name": "output"
+        }
+      },
+      "inputs": [],
+      "label": "Horizon TBA Variation Graph",
+      "name": "Horizon TBA",
+      "outputs": [
+        {
+          "name": "out_gfa",
+          "type": "gfa1"
+        }
+      ],
+      "position": {
+        "left": 840,
+        "top": 50
+      },
+      "post_job_actions": {},
+      "tool_id": "horizon_tba",
+      "tool_state": "{\"mode_cond\": {\"mode\": \"variation_gfa\"}}",
+      "tool_version": "0.1.0+galaxy0",
+      "type": "tool",
+      "uuid": "11111111-1111-4111-8111-000000000004",
+      "workflow_outputs": []
+    },
+    "5": {
+      "annotation": "Resolve multi-copy snarls, emit phased non-overlapping VCFv4.2 calls, and annotate copy number.",
+      "content_id": "horizon_resolve",
+      "errors": null,
+      "id": 5,
+      "input_connections": {
+        "input_gfa": {
+          "id": 4,
+          "output_name": "out_gfa"
+        }
+      },
+      "inputs": [],
+      "label": "Horizon Resolve (Graph + Phased VCF)",
+      "name": "Horizon Resolve",
+      "outputs": [
+        {
+          "name": "out_gfa",
+          "type": "gfa1"
+        },
+        {
+          "name": "out_vcf",
+          "type": "vcf"
+        }
+      ],
+      "position": {
+        "left": 1120,
+        "top": 50
+      },
+      "post_job_actions": {},
+      "tool_id": "horizon_resolve",
+      "tool_state": "{\"nested_snarls\": true, \"emit_vcf\": \"yes\"}",
+      "tool_version": "0.1.0+galaxy0",
+      "type": "tool",
+      "uuid": "11111111-1111-4111-8111-000000000005",
+      "workflow_outputs": [
+        {
+          "label": "Resolved Variation Graph (GFA)",
+          "output_name": "out_gfa",
+          "uuid": "22222222-2222-4222-8222-000000000001"
+        },
+        {
+          "label": "Phased Pangenome Variants (VCF)",
+          "output_name": "out_vcf",
+          "uuid": "22222222-2222-4222-8222-000000000002"
+        }
+      ]
+    },
+    "6": {
+      "annotation": "Bounded-memory streaming GFA v1.1 statistics on the resolved variation graph.",
+      "content_id": "horizon_gfa",
+      "errors": null,
+      "id": 6,
+      "input_connections": {
+        "cmd_cond|gfa": {
+          "id": 5,
+          "output_name": "out_gfa"
+        }
+      },
+      "inputs": [],
+      "label": "Horizon GFA Stats",
+      "name": "Horizon GFA",
+      "outputs": [
+        {
+          "name": "out_txt",
+          "type": "txt"
+        }
+      ],
+      "position": {
+        "left": 1400,
+        "top": 50
+      },
+      "post_job_actions": {},
+      "tool_id": "horizon_gfa",
+      "tool_state": "{\"cmd_cond\": {\"subcommand\": \"stats\"}}",
+      "tool_version": "0.1.0+galaxy0",
+      "type": "tool",
+      "uuid": "11111111-1111-4111-8111-000000000006",
+      "workflow_outputs": [
+        {
+          "label": "Streaming GFA Summary Stats",
+          "output_name": "out_txt",
+          "uuid": "22222222-2222-4222-8222-000000000003"
+        }
+      ]
+    }
+  }
+}

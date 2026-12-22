@@ -3,6 +3,12 @@
     <macros>
         <import>macros.xml</import>
     </macros>
+    <expand macro="edam_topics"/>
+    <edam_operations>
+        <edam_operation>operation_3267</edam_operation>
+        <edam_operation>operation_0335</edam_operation>
+    </edam_operations>
+    <expand macro="creator"/>
     <expand macro="requirements"/>
     <version_command>horizon_lift --version</version_command>
     <command detect_errors="exit_code"><![CDATA[

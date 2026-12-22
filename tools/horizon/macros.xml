@@ -22,6 +22,22 @@
         <validator type="regex" message="Identifiers may only contain letters, digits, underscores, hyphens, dots, colons, or hashes.">^[A-Za-z0-9_.:#-]+$</validator>
     </xml>
 
+    <xml name="creator">
+        <creator>
+            <person givenName="Richard C." familyName="Burhans" identifier="https://orcid.org/0009-0006-5949-0958"/>
+            <person givenName="Anton" familyName="Nekrutenko" identifier="https://orcid.org/0000-0002-5987-8032"/>
+            <organization name="Galaxy Project" url="https://galaxyproject.org"/>
+        </creator>
+    </xml>
+
+    <xml name="edam_topics">
+        <edam_topics>
+            <edam_topic>topic_0797</edam_topic>
+            <edam_topic>topic_0199</edam_topic>
+            <edam_topic>topic_0080</edam_topic>
+        </edam_topics>
+    </xml>
+
     <xml name="citations">
         <citations>
             <citation type="bibtex">
